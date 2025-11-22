@@ -2,32 +2,35 @@ import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
+import sqlite3 from 'sqlite3';
 
 const app = express();
 app.use(cors());
 
 const httpServer = createServer(app);
-// Configura Socket.io per accettare connessioni dal Client (porta 5173)
 const io = new Server(httpServer, {
-    cors: {
-        origin: "http://localhost:5173",
-        methods: ["GET", "POST"]
-    }
+    cors: { origin: "http://localhost:5173", methods: ["GET", "POST"] }
 });
 
-// --- STATO DEL GIOCO (In memoria) ---
-let players = []; // Array di socket ID [id1, id2]
+// --- DB SETUP ---
+const db = new sqlite3.Database('./casino.db');
+db.run(`CREATE TABLE IF NOT EXISTS players (username TEXT PRIMARY KEY, chips INTEGER DEFAULT 1000, wins INTEGER DEFAULT 0)`);
+
+// --- STATO GIOCO ---
+let connectedSockets = {};
+let gameInterval; // Variabile per il Timer
 
 let gameState = {
     deck: [],
-    p1Hand: [], p2Hand: [],
-    p1Field: [], p2Field: [],
-    p1HP: 30, p2HP: 30,
+    p1: { id: null, username: '', hand: [], field: [], hp: 30 },
+    p2: { id: null, username: '', hand: [], field: [], hp: 30 },
     currentTurn: null,
-    winner: null
+    winner: null,
+    pot: 100,
+    timeLeft: 30 // 30 Secondi per turno
 };
 
-// Calcola il danno in base al valore della carta
+// Helpers
 const getCardDamage = (value) => {
     if (value === 'A') return 11;
     if (['K', 'Q', 'J', '10'].includes(value)) return 10;
@@ -39,121 +42,140 @@ const generateDeck = () => {
     const values = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
     let deck = [];
     let idCounter = 0;
-    suits.forEach(suit => {
-        values.forEach(value => {
-            deck.push({ id: `card-${idCounter++}`, suit, value });
-        });
-    });
+    suits.forEach(suit => values.forEach(value => deck.push({ id: `card-${idCounter++}`, suit, value })));
     return deck.sort(() => Math.random() - 0.5);
 };
 
+// --- LOGICA TIMER ---
+const startTurnTimer = () => {
+    clearInterval(gameInterval); // Pulisci timer precedente
+    gameState.timeLeft = 30; // Reset a 30 secondi
+
+    gameInterval = setInterval(() => {
+        gameState.timeLeft--;
+
+        // Emetti solo il tempo per non intasare la rete con tutto lo stato
+        io.emit('timer_tick', gameState.timeLeft);
+
+        if (gameState.timeLeft <= 0) {
+            switchTurn(); // Tempo scaduto!
+        }
+    }, 1000);
+};
+
+const switchTurn = () => {
+    if (gameState.winner) {
+        clearInterval(gameInterval);
+        return;
+    }
+    gameState.currentTurn = gameState.currentTurn === 'p1' ? 'p2' : 'p1';
+    io.emit('state_update', gameState);
+    io.emit('play_sound', 'turn_switch'); // Suono cambio turno
+    startTurnTimer(); // Riavvia timer
+};
+
+// DB Helpers
+const getPlayer = (username, callback) => {
+    db.get("SELECT * FROM players WHERE username = ?", [username], (err, row) => {
+        if (!row) {
+            db.run("INSERT INTO players (username) VALUES (?)", [username], () => callback({ username, chips: 1000, wins: 0 }));
+        } else callback(row);
+    });
+};
+
+const updateGameResult = (winnerName, loserName) => {
+    db.run("UPDATE players SET chips = chips + 50, wins = wins + 1 WHERE username = ?", [winnerName]);
+    db.run("UPDATE players SET chips = chips - 50 WHERE username = ?", [loserName]);
+};
+
+const getLeaderboard = (cb) => db.all("SELECT username, chips, wins FROM players ORDER BY chips DESC LIMIT 5", [], (err, rows) => cb(rows || []));
+
 const resetGame = () => {
-    gameState = {
-        deck: generateDeck(),
-        p1Hand: [], p2Hand: [], p1Field: [], p2Field: [],
-        p1HP: 30, p2HP: 30, currentTurn: 'p1', winner: null
-    };
-    // Pesca iniziale (5 carte)
-    gameState.p1Hand = gameState.deck.splice(0, 5);
-    gameState.p2Hand = gameState.deck.splice(0, 5);
+    clearInterval(gameInterval);
+    gameState.deck = generateDeck();
+    gameState.p1.hand = gameState.deck.splice(0, 5); gameState.p1.field = []; gameState.p1.hp = 30;
+    gameState.p2.hand = gameState.deck.splice(0, 5); gameState.p2.field = []; gameState.p2.hp = 30;
+    gameState.currentTurn = 'p1'; gameState.winner = null;
     return gameState;
 };
 
 io.on('connection', (socket) => {
-    console.log('Nuovo giocatore connesso:', socket.id);
 
-    // GESTIONE LOBBY
-    if (players.length < 2) {
-        players.push(socket.id);
+    socket.on('login', (username) => {
+        connectedSockets[socket.id] = username;
+        getPlayer(username, (playerData) => {
+            socket.emit('login_success', playerData);
+            getLeaderboard((rows) => io.emit('leaderboard_update', rows));
 
-        const playerIndex = players.indexOf(socket.id);
-        const role = playerIndex === 0 ? 'p1' : 'p2';
-        socket.emit('role_assigned', { role });
+            if (!gameState.p1.id) {
+                gameState.p1.id = socket.id; gameState.p1.username = username;
+                socket.emit('role_assigned', { role: 'p1' });
+            } else if (!gameState.p2.id) {
+                gameState.p2.id = socket.id; gameState.p2.username = username;
+                socket.emit('role_assigned', { role: 'p2' });
+                io.emit('game_start', resetGame());
+                startTurnTimer(); // Inizia il timer!
+            } else socket.emit('lobby_full');
+        });
+    });
 
-        // Se siamo in 2, iniziamo!
-        if (players.length === 2) {
-            console.log("Partita Iniziata!");
-            io.emit('game_start', resetGame());
-        }
-    } else {
-        socket.emit('lobby_full');
-    }
-
-    // --- AZIONI DI GIOCO ---
-
-    // 1. GIOCA CARTA (Dalla mano al campo)
     socket.on('play_card', ({ cardId, role }) => {
         if (gameState.currentTurn !== role || gameState.winner) return;
-
-        const hand = role === 'p1' ? gameState.p1Hand : gameState.p2Hand;
-        const field = role === 'p1' ? gameState.p1Field : gameState.p2Field;
-
-        const cardIndex = hand.findIndex(c => c.id === cardId);
-        if (cardIndex > -1) {
-            const card = hand.splice(cardIndex, 1)[0];
-            field.push(card);
+        const player = role === 'p1' ? gameState.p1 : gameState.p2;
+        const idx = player.hand.findIndex(c => c.id === cardId);
+        if (idx > -1) {
+            player.field.push(player.hand.splice(idx, 1)[0]);
+            io.emit('state_update', gameState);
+            io.emit('play_sound', 'card_place'); // SFX
         }
-        io.emit('state_update', gameState);
     });
 
-    // 2. ATTACCA AVVERSARIO
     socket.on('attack_opponent', ({ cardId, role }) => {
         if (gameState.currentTurn !== role || gameState.winner) return;
-
-        const myField = role === 'p1' ? gameState.p1Field : gameState.p2Field;
-        const card = myField.find(c => c.id === cardId);
+        const attacker = role === 'p1' ? gameState.p1 : gameState.p2;
+        const defender = role === 'p1' ? gameState.p2 : gameState.p1;
+        const card = attacker.field.find(c => c.id === cardId);
 
         if (card) {
-            const damage = getCardDamage(card.value);
+            defender.hp -= getCardDamage(card.value);
+            io.emit('play_sound', 'attack_hit'); // SFX
 
-            // Applica danno
-            if (role === 'p1') gameState.p2HP -= damage;
-            else gameState.p1HP -= damage;
-
-            // Controlla vittoria
-            if (gameState.p1HP <= 0) gameState.winner = 'p2';
-            else if (gameState.p2HP <= 0) gameState.winner = 'p1';
-
+            if (defender.hp <= 0) {
+                gameState.winner = role;
+                clearInterval(gameInterval); // Ferma timer
+                updateGameResult(attacker.username, defender.username);
+                io.emit('play_sound', 'victory'); // SFX Vittoria
+                setTimeout(() => getLeaderboard((rows) => io.emit('leaderboard_update', rows)), 500);
+            }
             io.emit('state_update', gameState);
         }
     });
 
-    // 3. PESCA CARTA
     socket.on('draw_card', ({ role }) => {
         if (gameState.currentTurn !== role || gameState.winner) return;
+        const player = role === 'p1' ? gameState.p1 : gameState.p2;
         if (gameState.deck.length > 0) {
-            const card = gameState.deck.pop();
-            if (role === 'p1') gameState.p1Hand.push(card);
-            else gameState.p2Hand.push(card);
+            player.hand.push(gameState.deck.pop());
             io.emit('state_update', gameState);
+            io.emit('play_sound', 'card_draw'); // SFX
         }
     });
 
-    // 4. PASSA TURNO
-    socket.on('end_turn', () => {
-        if (gameState.winner) return;
-        gameState.currentTurn = gameState.currentTurn === 'p1' ? 'p2' : 'p1';
-        io.emit('state_update', gameState);
-    });
+    socket.on('end_turn', () => switchTurn()); // Usa la funzione condivisa
 
-    // 5. RESET (Ricomincia partita)
     socket.on('restart_game', () => {
         io.emit('game_start', resetGame());
+        startTurnTimer();
     });
 
-    // DISCONNESSIONE
     socket.on('disconnect', () => {
-        console.log('Giocatore disconnesso:', socket.id);
-        players = players.filter(id => id !== socket.id);
-
-        if (players.length < 2) {
-            // Reset totale se un giocatore esce
-            gameState = { deck: [], p1Hand: [], p2Hand: [], p1Field: [], p2Field: [], p1HP: 30, p2HP: 30, currentTurn: null, winner: null };
+        if (connectedSockets[socket.id]) delete connectedSockets[socket.id];
+        if (gameState.p1.id === socket.id || gameState.p2.id === socket.id) {
+            clearInterval(gameInterval);
+            gameState.p1.id = null; gameState.p2.id = null; gameState.winner = null;
             io.emit('player_disconnected');
         }
     });
 });
 
-httpServer.listen(3000, () => {
-    console.log('SERVER ATTIVO SU PORTA 3000');
-});
+httpServer.listen(3000, () => console.log('SERVER + TIMER ON 3000'));
