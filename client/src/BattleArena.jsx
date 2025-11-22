@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, LayoutGroup, AnimatePresence } from 'framer-motion';
 import { io } from 'socket.io-client';
 
@@ -8,82 +8,80 @@ import bgTableImg from './assets/bg-table.jpg';
 import cardsSheetImg from './assets/cards.jpg';
 import waitingBgImg from './assets/play_stand_cards.jpg';
 
-// --- IMPORT SUONI (Correzione: Importiamoli come moduli) ---
-// Assicurati che i nomi dei file coincidano con quelli nella cartella src/assets/sounds/
+// Suoni
 import sndTurn from './assets/sounds/turn_switch.mp3';
 import sndPlace from './assets/sounds/card_place.mp3';
 import sndAttack from './assets/sounds/attack_hit.mp3';
 import sndVictory from './assets/sounds/victory.mp3';
-// Nota: Uso sndPlace anche per "draw" se non hai il file specifico card_draw.mp3
 
 const socket = io('http://localhost:3000');
 
-// --- AUDIO MANAGER ---
 const playAudio = (soundName) => {
-    // Mappa i nomi dei suoni agli oggetti importati
-    const audioMap = {
-        'turn_switch': sndTurn,
-        'card_place': sndPlace,
-        'card_draw': sndPlace, // Fallback: uso lo stesso suono del piazzamento
-        'attack_hit': sndAttack,
-        'victory': sndVictory
-    };
-
+    const audioMap = { 'turn_switch': sndTurn, 'card_place': sndPlace, 'card_draw': sndPlace, 'attack_hit': sndAttack, 'victory': sndVictory };
     const file = audioMap[soundName];
-    if (file) {
-        const audio = new Audio(file);
-        audio.volume = 0.5;
-        // Il browser potrebbe bloccare l'audio se l'utente non ha ancora interagito con la pagina
-        audio.play().catch(e => console.warn("Audio bloccato dal browser o file mancante:", e));
-    }
+    if (file) { const a = new Audio(file); a.volume = 0.5; a.play().catch(() => { }); }
 };
 
-// --- STILI ---
 const styles = {
-    fullScreen: {
-        width: '100vw', height: '100vh', display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-        fontFamily: 'sans-serif', color: 'white', position: 'relative'
-    },
-    input: {
-        padding: '12px', borderRadius: '8px', border: '1px solid #475569',
-        backgroundColor: '#1e293b', color: 'white', fontSize: '16px', width: '100%',
-        marginBottom: '15px', outline: 'none'
-    },
-    button: {
-        padding: '12px 24px', borderRadius: '8px', border: 'none',
-        backgroundColor: '#ca8a04', color: 'black', fontWeight: 'bold', fontSize: '16px',
-        cursor: 'pointer', width: '100%', transition: 'transform 0.1s'
-    },
-    overlay: {
-        position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)'
-    },
-    card: {
-        backgroundColor: '#0f172a', padding: '30px', borderRadius: '16px',
-        border: '1px solid #ca8a04', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-        zIndex: 10, textAlign: 'center', width: '350px'
-    }
+    fullScreen: { width: '100vw', height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', fontFamily: 'sans-serif', color: 'white', position: 'relative' },
+    panel: { backgroundColor: '#0f172a', padding: '30px', borderRadius: '16px', border: '1px solid #ca8a04', boxShadow: '0 25px 50px rgba(0,0,0,0.5)', zIndex: 10, textAlign: 'center', width: '450px', position: 'relative', maxHeight: '90vh', overflowY: 'auto' },
+    input: { padding: '12px', borderRadius: '8px', border: '1px solid #475569', backgroundColor: '#1e293b', color: 'white', fontSize: '16px', width: '100%', marginBottom: '10px', outline: 'none' },
+    btn: { padding: '12px', borderRadius: '8px', border: 'none', backgroundColor: '#ca8a04', color: 'black', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer', width: '100%', marginTop: '10px' },
+    roomItem: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', backgroundColor: '#1e293b', borderRadius: '8px', marginBottom: '8px', border: '1px solid #334155' }
 };
 
 // --- COMPONENTI UI ---
+const TurnTimer = ({ timeLeft }) => {
+    const pct = (timeLeft / 30) * 100;
+    return <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '6px', background: '#333', zIndex: 60 }}><motion.div animate={{ width: `${pct}%` }} style={{ height: '100%', background: pct > 50 ? '#4ade80' : '#ef4444' }} /></div>
+};
 
-// Timer Bar
-const TurnTimer = ({ timeLeft, totalTime = 30 }) => {
-    const percentage = (timeLeft / totalTime) * 100;
-    const color = percentage > 50 ? '#4ade80' : percentage > 20 ? '#facc15' : '#ef4444';
+const HealthBar = ({ current, max, name, isEnemy }) => {
+    const pct = Math.max(0, ((current || 0) / (max || 30)) * 100);
+    return (
+        <div style={{ position: 'absolute', [isEnemy ? 'top' : 'bottom']: 20, [isEnemy ? 'left' : 'right']: 20, width: '260px', background: 'rgba(0,0,0,0.8)', padding: '8px', borderRadius: '12px', border: `2px solid ${isEnemy ? '#ef4444' : '#22c55e'}`, zIndex: 50 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'white', fontWeight: 'bold', marginBottom: '5px' }}><span>{name}</span><span>{current}/{max}</span></div>
+            <div style={{ width: '100%', height: '12px', background: '#333', borderRadius: '6px' }}><motion.div animate={{ width: `${pct}%` }} style={{ height: '100%', background: isEnemy ? '#ef4444' : '#22c55e' }} /></div>
+        </div>
+    );
+};
+
+const PlayingCard = ({ id, suit, value, isFaceUp, zone, index, onInteract, isMyTurn }) => {
+    const isHand = zone === 'hand'; const isMyField = zone === 'battlefield_p1';
+    const isDraggable = isHand && isMyTurn; const isClickable = isMyField && isMyTurn;
+    const [showVFX, setShowVFX] = useState(false);
+
+    const getPos = () => {
+        const rows = { '♦': 0, '♣': 1, '♥': 2, '♠': 3 }; const cols = { 'A': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13 };
+        return `${((cols[value] || 1) / 13) * 100}% ${(rows[suit] || 0) / 3 * 100}%`;
+    };
+
+    const getPowerText = () => {
+        if (suit === '♥') return "❤️ CURA: Recupera 5 HP";
+        if (suit === '♦') return "♦️ RICCHEZZA: Pesca 1 Carta";
+        if (suit === '♣') return "♣️ RABBIA: Critico x1.5 se stai perdendo";
+        return "♠️ POTENZA: Danno Puro";
+    };
+
+    useEffect(() => { if (zone && zone.includes('battlefield')) { const t = setTimeout(() => setShowVFX(false), 1000); setShowVFX(true); return () => clearTimeout(t); } }, [zone]);
 
     return (
-        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '6px', backgroundColor: '#333', zIndex: 60 }}>
-            <motion.div
-                initial={{ width: '100%' }}
-                animate={{ width: `${percentage}%`, backgroundColor: color }}
-                transition={{ duration: 1, ease: "linear" }}
-                style={{ height: '100%' }}
-            />
-            <div style={{ position: 'absolute', top: '10px', left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.5)', padding: '5px 10px', borderRadius: '10px', fontWeight: 'bold', fontSize: '14px' }}>
-                ⏱️ {timeLeft}s
-            </div>
-        </div>
+        <motion.div layoutId={id} layout drag={isDraggable} dragSnapToOrigin onClick={() => isClickable && onInteract()} onDragEnd={(e, i) => isDraggable && i.offset.y < -100 && onInteract()}
+            whileHover={isDraggable || isClickable ? { y: -20, scale: 1.1, zIndex: 100 } : {}}
+            style={{
+                width: zone.includes('hand') ? '100px' : '90px', height: zone.includes('hand') ? '140px' : '126px',
+                position: 'relative', zIndex: index, marginLeft: zone === 'hand' ? '-40px' : '10px', marginBottom: zone === 'deck' ? `-${index * 0.5}px` : 0,
+                cursor: isDraggable || isClickable ? 'pointer' : 'default'
+            }}
+            title={isFaceUp ? getPowerText() : ""}
+        >
+            {isClickable && <div style={{ position: 'absolute', inset: -2, border: '2px solid gold', borderRadius: '8px', animation: 'pulse 1s infinite' }} />}
+            {showVFX && <div style={{ position: 'absolute', top: '50%', left: '50%', width: 100, height: 100, background: 'radial-gradient(circle, rgba(255,255,0,0.5) 0%, rgba(0,0,0,0) 70%)', transform: 'translate(-50%, -50%)', pointerEvents: 'none' }} />}
+            <motion.div animate={{ rotateY: isFaceUp ? 0 : 180 }} transition={{ duration: 0.4 }} style={{ width: '100%', height: '100%', transformStyle: 'preserve-3d' }}>
+                <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', background: 'white', backgroundImage: `url(${cardsSheetImg})`, backgroundSize: '1550% 435%', backgroundPosition: getPos(), borderRadius: '6px', border: '1px solid #999', overflow: 'hidden' }} />
+                <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', background: '#1e293b', backgroundImage: `url(${cardBackImg})`, backgroundSize: 'cover', borderRadius: '6px', border: '2px solid white' }} />
+            </motion.div>
+        </motion.div>
     );
 };
 
@@ -93,9 +91,7 @@ const Leaderboard = ({ data }) => (
         backgroundColor: 'rgba(0,0,0,0.9)', padding: '15px', borderRadius: '10px',
         border: '1px solid #eab308', zIndex: 50, boxShadow: '0 0 15px rgba(0,0,0,0.5)'
     }}>
-        <h3 style={{ color: '#facc15', fontWeight: 'bold', borderBottom: '1px solid #555', paddingBottom: '5px', marginBottom: '10px' }}>
-            🏆 CLASSIFICA
-        </h3>
+        <h3 style={{ color: '#facc15', fontWeight: 'bold', borderBottom: '1px solid #555', paddingBottom: '5px', marginBottom: '10px' }}>🏆 CLASSIFICA</h3>
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             {data.map((p, i) => (
                 <li key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px', fontSize: '14px' }}>
@@ -107,253 +103,161 @@ const Leaderboard = ({ data }) => (
     </div>
 );
 
-const ParticleExplosion = ({ color }) => {
-    const [particles] = useState(() => Array.from({ length: 20 }).map((_, i) => ({
-        id: i, x: Math.cos(Math.random() * Math.PI * 2) * (60 + Math.random() * 100),
-        y: Math.sin(Math.random() * Math.PI * 2) * (60 + Math.random() * 100),
-        size: 4 + Math.random() * 8, delay: Math.random() * 0.2
-    })));
-    return (
-        <div style={{ position: 'absolute', top: '50%', left: '50%', width: 0, height: 0, pointerEvents: 'none', zIndex: 50 }}>
-            {particles.map(p => (
-                <motion.div key={p.id} style={{ position: 'absolute', borderRadius: '50%', backgroundColor: color, width: p.size, height: p.size, top: -p.size / 2, left: -p.size / 2 }}
-                    initial={{ x: 0, y: 0, opacity: 1, scale: 1 }} animate={{ x: p.x, y: p.y, opacity: 0, scale: 0 }}
-                    transition={{ duration: 0.8, ease: "easeOut", delay: p.delay }}
-                />
-            ))}
-        </div>
-    );
-};
-
-const HealthBar = ({ current, max, name, isEnemy }) => {
-    const percentage = Math.max(0, Math.min(100, ((current || 0) / (max || 30)) * 100));
-    return (
-        <div style={{
-            width: '260px', background: 'rgba(0,0,0,0.85)', borderRadius: '12px', padding: '8px',
-            border: `2px solid ${isEnemy ? '#ef4444' : '#22c55e'}`,
-            position: 'absolute', [isEnemy ? 'top' : 'bottom']: 20, [isEnemy ? 'left' : 'right']: 20, zIndex: 50,
-            boxShadow: '0 0 20px rgba(0,0,0,0.6)'
-        }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'white', fontWeight: 'bold', fontSize: '14px', marginBottom: '6px', padding: '0 5px' }}>
-                <span style={{ textTransform: 'uppercase', letterSpacing: '1px' }}>{name}</span>
-                <span>{current || 0} / {max || 30}</span>
-            </div>
-            <div style={{ width: '100%', height: '16px', background: '#333', borderRadius: '8px', overflow: 'hidden', border: '1px solid #555' }}>
-                <motion.div initial={{ width: '100%' }} animate={{ width: `${percentage}%` }}
-                    style={{ height: '100%', background: isEnemy ? 'linear-gradient(90deg, #ef4444, #b91c1c)' : 'linear-gradient(90deg, #4ade80, #16a34a)' }}
-                />
-            </div>
-        </div>
-    );
-};
-
-const PlayingCard = ({ id, suit, value, isFaceUp, zone, index, onInteract, isMyTurn }) => {
-    const isHand = zone === 'hand'; const isMyField = zone === 'battlefield_p1';
-    const isDraggable = isHand && isMyTurn; const isClickable = isMyField && isMyTurn;
-    const isRed = ['♥', '♦'].includes(suit);
-    const [showImpactVFX, setShowImpactVFX] = useState(false);
-
-    const getSpritePosition = () => {
-        const suitRowMap = { '♦': 0, '♣': 1, '♥': 2, '♠': 3 };
-        const valueColMap = { 'A': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13 };
-        const row = suitRowMap[suit] !== undefined ? suitRowMap[suit] : 0;
-        const col = valueColMap[value] || 1;
-        return `${(col / 13) * 100}% ${(row / 3) * 100}%`;
-    };
-
-    useEffect(() => {
-        if (zone && zone.includes('battlefield')) {
-            const t1 = setTimeout(() => setShowImpactVFX(true), 50);
-            const t2 = setTimeout(() => setShowImpactVFX(false), 1000);
-            return () => { clearTimeout(t1); clearTimeout(t2); };
-        }
-    }, [zone]);
-
-    return (
-        <motion.div layoutId={id} layout drag={isDraggable} dragSnapToOrigin={true}
-            onClick={() => { if (isClickable) onInteract(); }}
-            onDragEnd={(event, info) => { if (isDraggable && info.offset.y < -100) onInteract(); }}
-            style={{
-                width: zone.includes('hand') || zone === 'deck' ? '100px' : '90px',
-                height: zone.includes('hand') || zone === 'deck' ? '140px' : '126px',
-                position: 'relative', cursor: (isDraggable || isClickable) ? 'pointer' : 'default',
-                zIndex: zone === 'hand' ? index : 1,
-                marginLeft: zone === 'hand' ? (index === 0 ? 0 : '-40px') : (zone === 'enemy_hand' ? '-60px' : '10px'),
-                marginBottom: zone === 'deck' ? `-${index * 0.5}px` : '0',
-            }}
-            whileHover={(isDraggable || isClickable) ? { y: -20, scale: 1.1, zIndex: 100, transition: { duration: 0.2 } } : {}}
-            className="preserve-3d"
-        >
-            {isClickable && <motion.div animate={{ opacity: [0.4, 1, 0.4], boxShadow: ["0 0 5px gold", "0 0 20px gold", "0 0 5px gold"] }} transition={{ duration: 1.5, repeat: Infinity }} style={{ position: 'absolute', inset: -3, borderRadius: '8px', border: '2px solid gold', pointerEvents: 'none', zIndex: 10 }} />}
-            <AnimatePresence>{showImpactVFX && <ParticleExplosion color={isRed ? '#ef4444' : '#fbbf24'} />}</AnimatePresence>
-            <motion.div style={{ width: '100%', height: '100%', position: 'relative', transformStyle: 'preserve-3d' }} animate={{ rotateY: isFaceUp ? 0 : 180 }} transition={{ duration: 0.4 }}>
-                <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', backgroundColor: 'white', backgroundImage: `url(${cardsSheetImg})`, backgroundSize: "1550% 435%", backgroundPosition: getSpritePosition(), borderRadius: '6px', border: '1px solid #999', overflow: 'hidden' }} />
-                <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', backgroundColor: '#1e293b', backgroundImage: `url(${cardBackImg})`, backgroundSize: "cover", backgroundPosition: "center", borderRadius: '6px', border: '2px solid white' }} />
-            </motion.div>
-        </motion.div>
-    );
-};
-
-// --- MAIN ARENA ---
+// --- MAIN ---
 const BattleArena = () => {
-    const [username, setUsername] = useState('');
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [playerStats, setPlayerStats] = useState(null);
-    const [leaderboard, setLeaderboard] = useState([]);
-    const [myRole, setMyRole] = useState(null);
-    const [gameStarted, setGameStarted] = useState(false);
+    const [user, setUser] = useState(null);
+    const [roomInput, setRoomInput] = useState('');
+    const [betInput, setBetInput] = useState(50);
+    const [currentRoom, setCurrentRoom] = useState(null);
     const [gameState, setGameState] = useState(null);
-    const [timeLeft, setTimeLeft] = useState(30); // Stato Timer Locale
+    const [timeLeft, setTimeLeft] = useState(30);
+    const [leaderboard, setLeaderboard] = useState([]);
+    const [availableRooms, setAvailableRooms] = useState([]); // NUOVO: Lista stanze
 
     useEffect(() => {
-        socket.on('login_success', (data) => { setPlayerStats(data); setIsLoggedIn(true); });
-        socket.on('leaderboard_update', (data) => setLeaderboard(data));
-        socket.on('role_assigned', ({ role }) => setMyRole(role));
-        socket.on('game_start', (s) => { setGameState(s); setGameStarted(true); });
+        socket.on('login_success', (data) => setUser(data));
+        socket.on('leaderboard_update', setLeaderboard);
+        socket.on('room_joined', ({ roomId }) => setCurrentRoom(roomId));
+        socket.on('game_start', (s) => setGameState(s));
         socket.on('state_update', (s) => setGameState(s));
+        socket.on('timer_tick', setTimeLeft);
+        socket.on('play_sound', playAudio);
 
-        // LISTENER AUDIO
-        socket.on('play_sound', (soundName) => playAudio(soundName));
+        // ASCOLTA AGGIORNAMENTI STANZE
+        socket.on('rooms_list_update', (rooms) => setAvailableRooms(rooms));
 
-        // LISTENER TIMER
-        socket.on('timer_tick', (time) => setTimeLeft(time));
-
-        socket.on('player_disconnected', () => { alert("Disconnesso!"); window.location.reload(); });
-
+        socket.on('player_disconnected', () => { alert("Avversario uscito!"); window.location.reload(); });
+        socket.on('error_msg', (msg) => alert(msg));
         return () => {
-            socket.off('login_success'); socket.off('leaderboard_update');
-            socket.off('role_assigned'); socket.off('game_start');
-            socket.off('state_update'); socket.off('player_disconnected');
-            socket.off('play_sound'); socket.off('timer_tick');
+            socket.off('login_success'); socket.off('state_update'); socket.off('timer_tick');
+            socket.off('rooms_list_update');
         };
     }, []);
 
-    const handleLogin = (e) => {
-        e.preventDefault();
-        if (username.trim()) socket.emit('login', username);
+    const login = (e) => { e.preventDefault(); if (e.target.username.value.trim()) socket.emit('login', e.target.username.value); };
+
+    const createRoom = () => {
+        if (user.chips < betInput) return alert("Non hai abbastanza fiches!");
+        socket.emit('create_room', { username: user.username, bet: parseInt(betInput), isPremium: user.is_premium });
     };
 
-    const handleInteraction = (cardId, zone) => {
-        if (!gameState || !gameState.currentTurn || gameState.winner) return;
-        const isMyTurn = gameState.currentTurn === myRole;
-        if (!isMyTurn) return;
-        if (zone === 'hand') socket.emit('play_card', { cardId, role: myRole });
-        else if (zone === 'battlefield') socket.emit('attack_opponent', { cardId, role: myRole });
+    const joinRoomById = (id) => socket.emit('join_room', { roomId: id, username: user.username, isPremium: user.is_premium });
+
+    const interact = (cardId, zone) => {
+        if (!gameState || gameState.currentTurn !== (gameState.p1.username === user.username ? 'p1' : 'p2')) return;
+        socket.emit(zone === 'hand' ? 'play_card' : 'attack_opponent', { cardId, role: gameState.p1.username === user.username ? 'p1' : 'p2' });
     };
 
-    const restartGame = () => socket.emit('restart_game');
+    // 1. LOGIN
+    if (!user) return (
+        <div style={{ ...styles.fullScreen, backgroundImage: `url(${waitingBgImg})`, backgroundSize: 'cover' }}>
+            <div style={styles.overlay} />
+            <form onSubmit={login} style={styles.panel}>
+                <h1 style={{ color: '#eab308', fontSize: '32px', marginBottom: '20px' }}>CASINO BATTLE</h1>
+                <input name="username" placeholder="Username" style={styles.input} required />
+                <button type="submit" style={styles.btn}>ENTRA</button>
+            </form>
+        </div>
+    );
 
-    // --- 1. LOGIN SCREEN ---
-    if (!isLoggedIn) {
-        return (
-            <div style={{ ...styles.fullScreen, backgroundImage: `url(${waitingBgImg})`, backgroundSize: 'cover' }}>
-                <div style={styles.overlay} />
-                <div style={styles.card}>
-                    <h1 style={{ fontSize: '32px', color: '#eab308', marginBottom: '20px', textTransform: 'uppercase' }}>Casino Battle</h1>
-                    <form onSubmit={handleLogin}>
-                        <input type="text" placeholder="Inserisci Username" style={styles.input} value={username} onChange={e => setUsername(e.target.value)} />
-                        <button type="submit" style={styles.button}>ENTRA E GIOCA</button>
-                    </form>
-                </div>
-                <Leaderboard data={leaderboard} />
-            </div>
-        );
-    }
+    // 2. LOBBY (Con Lista Stanze)
+    if (!currentRoom) return (
+        <div style={{ ...styles.fullScreen, backgroundImage: `url(${waitingBgImg})`, backgroundSize: 'cover' }}>
+            <div style={styles.overlay} />
 
-    // --- 2. WAITING SCREEN ---
-    if (!gameStarted) {
-        return (
-            <div style={{ ...styles.fullScreen, backgroundImage: `url(${waitingBgImg})`, backgroundSize: 'cover' }}>
-                <div style={styles.overlay} />
-                <div style={{ position: 'relative', zIndex: 10, textAlign: 'center' }}>
-                    <h2 style={{ fontSize: '40px', color: '#eab308', textShadow: '0 2px 10px black' }}>Benvenuto, {playerStats?.username}!</h2>
-                    <div style={{ fontSize: '24px', background: 'rgba(255,255,255,0.1)', padding: '10px 20px', borderRadius: '20px', border: '1px solid gold', margin: '20px auto', width: 'fit-content' }}>
-                        💰 Fiches: {playerStats?.chips}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '15px', marginTop: '40px' }}>
-                        <div style={{ width: '30px', height: '30px', border: '4px solid white', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }}>
-                            <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-                        </div>
-                        <p style={{ fontSize: '20px', opacity: 0.9 }}>In attesa di un avversario...</p>
+            <Leaderboard data={leaderboard} />
+
+            <div style={styles.panel}>
+                <h2 style={{ fontSize: '24px', color: 'white' }}>Ciao, <span style={{ color: user.is_premium ? 'gold' : 'white' }}>{user.username}</span></h2>
+                <p style={{ color: '#facc15', fontSize: '20px', margin: '10px 0' }}>💰 {user.chips}</p>
+
+                <div style={{ borderTop: '1px solid #333', marginTop: '20px', paddingTop: '20px' }}>
+                    <h3 style={{ color: 'white', marginBottom: '10px' }}>Crea Tavolo</h3>
+                    <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', marginBottom: '10px' }}>
+                        <input type="number" value={betInput} onChange={e => setBetInput(e.target.value)} style={{ ...styles.input, width: '80px', marginBottom: 0, textAlign: 'center' }} />
+                        <button onClick={createRoom} style={{ ...styles.btn, background: '#16a34a', marginTop: 0, width: 'auto' }}>CREA</button>
                     </div>
                 </div>
-                <Leaderboard data={leaderboard} />
+
+                <div style={{ marginTop: '20px', textAlign: 'left' }}>
+                    <h3 style={{ color: 'white', marginBottom: '10px' }}>Stanze Disponibili:</h3>
+                    <div style={{ maxHeight: '150px', overflowY: 'auto' }}>
+                        {availableRooms.length === 0 && <p style={{ color: '#aaa', fontSize: '14px' }}>Nessuna stanza. Creane una tu!</p>}
+                        {availableRooms.map(room => (
+                            <div key={room.id} style={styles.roomItem}>
+                                <div>
+                                    <span style={{ color: 'gold', fontWeight: 'bold' }}>{room.host}</span>
+                                    <span style={{ color: '#ccc', fontSize: '12px', marginLeft: '10px' }}>Posta: {room.bet}💰</span>
+                                </div>
+                                <button onClick={() => joinRoomById(room.id)} style={{ padding: '5px 10px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>ENTRA</button>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div style={{ marginTop: '20px', borderTop: '1px solid #333', paddingTop: '15px' }}>
+                    <input value={roomInput} onChange={e => setRoomInput(e.target.value)} placeholder="ID Stanza Manuale" style={{ ...styles.input, marginBottom: 0 }} />
+                    <button onClick={() => joinRoomById(roomInput)} style={{ ...styles.btn, marginTop: '5px', fontSize: '14px' }}>Unisciti con ID</button>
+                </div>
             </div>
-        );
-    }
+        </div>
+    );
 
-    if (!gameState || !gameState.p1) return <div style={styles.fullScreen}>Caricamento...</div>;
+    // 3. ATTESA
+    if (!gameState) return <div style={styles.fullScreen}>In attesa avversario... (ID: {currentRoom})</div>;
 
-    // --- 3. GAME SCREEN ---
-    const myHand = myRole === 'p1' ? gameState.p1.hand : gameState.p2.hand;
-    const enemyHand = myRole === 'p1' ? gameState.p2.hand : gameState.p1.hand;
-    const myField = myRole === 'p1' ? gameState.p1.field : gameState.p2.field;
-    const enemyField = myRole === 'p1' ? gameState.p2.field : gameState.p1.field;
-    const myHP = myRole === 'p1' ? gameState.p1.hp : gameState.p2.hp;
-    const enemyHP = myRole === 'p1' ? gameState.p2.hp : gameState.p1.hp;
-    const myName = myRole === 'p1' ? gameState.p1.username : gameState.p2.username;
-    const enemyName = myRole === 'p1' ? gameState.p2.username : gameState.p1.username;
+    const myRole = gameState.p1.username === user.username ? 'p1' : 'p2';
+    const me = gameState[myRole];
+    const enemy = gameState[myRole === 'p1' ? 'p2' : 'p1'];
     const isMyTurn = gameState.currentTurn === myRole;
 
     return (
         <div style={{ ...styles.fullScreen, backgroundColor: '#1a472a', backgroundImage: `url(${bgTableImg})`, backgroundRepeat: 'repeat', backgroundSize: '400px' }}>
-
-            {/* BARRA TIMER */}
             <TurnTimer timeLeft={timeLeft} />
+            <div style={{ position: 'absolute', top: 60, color: 'white', fontSize: '20px', fontWeight: 'bold', textShadow: '0 2px 4px black', zIndex: 20 }}>
+                {gameState.lastAction}
+            </div>
+            <div style={{ position: 'absolute', top: 30, color: 'rgba(255,255,255,0.6)', fontSize: '14px' }}>
+                ROOM: {currentRoom} | PIATTO: <span style={{ color: '#facc15', fontWeight: 'bold' }}>{gameState.pot}💰</span>
+            </div>
 
             {gameState.winner && (
-                <div style={{ ...styles.overlay, zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                    <h1 style={{ fontSize: '80px', fontWeight: 'bold', marginBottom: '20px', color: gameState.winner === myRole ? '#fbbf24' : '#ef4444', textShadow: '0 0 30px black' }}>
-                        {gameState.winner === myRole ? "VITTORIA!" : "SCONFITTA"}
-                    </h1>
+                <div style={{ ...styles.overlay, zIndex: 100, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
+                    <h1 style={{ fontSize: '80px', color: gameState.winner === myRole ? '#fbbf24' : '#ef4444' }}>{gameState.winner === myRole ? "VITTORIA!" : "SCONFITTA"}</h1>
                     <p style={{ fontSize: '24px', marginBottom: '30px' }}>
-                        {gameState.winner === myRole ? "+50 Fiches 💰" : "-50 Fiches 💸"}
+                        {gameState.winner === myRole ? `+${gameState.bet} Fiches 💰` : `-${gameState.bet} Fiches 💸`}
                     </p>
-                    <button onClick={restartGame} style={{ ...styles.button, width: 'auto', fontSize: '20px', padding: '15px 40px' }}>GIOCA ANCORA</button>
+                    <button onClick={() => socket.emit('restart_game')} style={{ ...styles.btn, width: 'auto', padding: '10px 40px' }}>GIOCA ANCORA</button>
                 </div>
             )}
 
-            <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '50px', fontWeight: 'bold', opacity: 0.2, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
-                {isMyTurn ? "TUO TURNO" : "TURNO NEMICO"}
+            <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '60px', opacity: 0.1, fontWeight: 'bold', pointerEvents: 'none' }}>
+                {isMyTurn ? "TUO TURNO" : "NEMICO"}
             </div>
 
             <LayoutGroup>
-                <HealthBar current={enemyHP} max={30} name={enemyName || "Avversario"} isEnemy={true} />
-                <HealthBar current={myHP} max={30} name={myName || "Tu"} isEnemy={false} />
+                <HealthBar current={enemy.hp} max={30} name={enemy.username} isEnemy />
+                <HealthBar current={me.hp} max={30} name={me.username} />
 
-                {/* NEMICO */}
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '20px', width: '100%' }}>
-                    <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
-                        {enemyHand?.map((c, i) => <PlayingCard key={c.id} {...c} index={i} zone="enemy_hand" isFaceUp={false} isMyTurn={false} />)}
-                    </div>
-                    <div style={{ width: '80%', height: '140px', border: '2px dashed rgba(255,255,255,0.1)', borderRadius: '15px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                        {enemyField?.map(c => <PlayingCard key={c.id} {...c} zone="battlefield_p2" isFaceUp={true} isMyTurn={false} />)}
+                    <div style={{ display: 'flex' }}>{enemy.hand.map((c, i) => <PlayingCard key={c.id} {...c} index={i} zone="enemy_hand" />)}</div>
+                    <div style={{ width: '80%', height: '140px', border: '2px dashed rgba(255,255,255,0.1)', borderRadius: '15px', display: 'flex', justifyContent: 'center', alignItems: 'center', marginTop: '10px' }}>
+                        {enemy.field.map(c => <PlayingCard key={c.id} {...c} zone="field" />)}
                     </div>
                 </div>
 
                 <div style={{ height: '2px', background: 'rgba(255,255,255,0.1)', width: '90%', margin: '0 auto' }} />
 
-                {/* GIOCATORE */}
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: '20px', width: '100%' }}>
                     <div style={{ width: '80%', height: '140px', border: '2px dashed rgba(0,255,0,0.2)', borderRadius: '15px', display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '20px' }}>
-                        {myField?.map(c => <PlayingCard key={c.id} {...c} zone="battlefield_p1" isFaceUp={true} isMyTurn={isMyTurn} onInteract={() => handleInteraction(c.id, 'battlefield')} />)}
+                        {me.field.map(c => <PlayingCard key={c.id} {...c} zone="battlefield_p1" isFaceUp isMyTurn={isMyTurn} onInteract={() => interact(c.id, 'battlefield')} />)}
                     </div>
-
-                    <div style={{ display: 'flex', alignItems: 'flex-end', width: '100%', justifyContent: 'center', position: 'relative' }}>
-                        <div onClick={() => isMyTurn && socket.emit('draw_card', { role: myRole })} style={{ position: 'absolute', left: '10%', bottom: 0, cursor: isMyTurn ? 'pointer' : 'not-allowed' }}>
-                            <div style={{ width: '100px', height: '140px', border: '2px dashed rgba(255,255,255,0.3)', borderRadius: '10px', position: 'absolute' }} />
-                            {gameState.deck?.length > 0 && <div style={{ position: 'relative' }}><PlayingCard id="d" suit="back" value="" index={0} zone="deck" isFaceUp={false} /></div>}
-                            <div style={{ color: 'white', marginTop: '150px', textAlign: 'center', textShadow: '0 1px 3px black' }}>MAZZO ({gameState.deck?.length})</div>
+                    <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                        <div onClick={() => isMyTurn && socket.emit('draw_card', { role: myRole })} style={{ width: '100px', height: '140px', border: '2px dashed #555', borderRadius: '10px', marginRight: '20px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                            {gameState.deck.length > 0 && <PlayingCard id="d" suit="back" value="" zone="deck" />}
                         </div>
-
-                        <div style={{ display: 'flex', paddingLeft: '50px' }}>
-                            {myHand?.map((c, i) => <PlayingCard key={c.id} {...c} index={i} zone="hand" isFaceUp={true} isMyTurn={isMyTurn} onInteract={() => handleInteraction(c.id, 'hand')} />)}
-                        </div>
-
-                        <button style={{ position: 'absolute', right: '10%', bottom: '20%', padding: '15px 30px', background: isMyTurn ? '#fbbf24' : 'gray', border: 'none', borderRadius: '30px', fontWeight: 'bold', cursor: isMyTurn ? 'pointer' : 'not-allowed', boxShadow: isMyTurn ? '0 0 15px #fbbf24' : 'none' }}
-                            onClick={() => isMyTurn && socket.emit('end_turn')} disabled={!isMyTurn}>
-                            {isMyTurn ? "PASSA TURNO" : "ATTENDI..."}
-                        </button>
+                        <div style={{ display: 'flex', paddingLeft: '40px' }}>{me.hand.map((c, i) => <PlayingCard key={c.id} {...c} index={i} zone="hand" isFaceUp isMyTurn={isMyTurn} onInteract={() => interact(c.id, 'hand')} />)}</div>
+                        <button onClick={() => socket.emit('end_turn')} style={{ ...styles.btn, width: 'auto', marginLeft: '20px', background: isMyTurn ? '#fbbf24' : 'gray' }}>FINE TURNO</button>
                     </div>
                 </div>
             </LayoutGroup>
