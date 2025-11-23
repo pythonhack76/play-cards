@@ -1,11 +1,7 @@
-import BattleArena from "./BattleArena";
+import CasinoBattleFull from "./CasinoBattleFull";
 
 function App() {
-  return (
-    <div className="w-full h-screen bg-slate-900">
-      <BattleArena />
-    </div>
-  );
+  return <CasinoBattleFull />;
 }
 
 export default App;
