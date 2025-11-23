@@ -886,3 +886,425 @@
     font-size: 12px;
     color: #9ca3af;
 }
+
+/* ========================================================================== */
+/* Regolamento & FAQ (Schermate Documentazione) */
+/* ========================================================================== */
+
+.cb-docs-root {
+    min-height: 100vh;
+    padding: 24px 16px;
+    background: radial-gradient(circle at top, #4c1d95 0, #020617 70%);
+    color: #f9fafb;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.cb-docs-container {
+    max-width: 1000px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+/* Header */
+
+.cb-docs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+
+.cb-docs-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(248, 250, 252, 0.15);
+    background: rgba(15, 23, 42, 0.85);
+    color: #e5e7eb;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 12px 25px rgba(0, 0, 0, 0.6);
+    transition: background 0.15s ease, transform 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.cb-docs-back-btn:hover {
+    background: rgba(15, 23, 42, 0.96);
+    transform: translateY(-1px);
+    box-shadow: 0 16px 35px rgba(0, 0, 0, 0.7);
+}
+
+.cb-docs-back-label {
+    font-weight: 600;
+}
+
+.cb-docs-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 28px;
+    font-weight: 800;
+    background: linear-gradient(to right, #facc15, #fb923c);
+    -webkit-background-clip: text;
+    color: transparent;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.cb-docs-title-emoji {
+    font-size: 30px;
+}
+
+.cb-docs-header-spacer {
+    width: 80px;
+}
+
+/* Layout sezioni */
+
+.cb-docs-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* Card di sezione */
+
+.cb-docs-section {
+    background: rgba(15, 23, 42, 0.95);
+    border-radius: 20px;
+    padding: 18px;
+    border: 1px solid rgba(248, 250, 252, 0.08);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(14px);
+}
+
+.cb-docs-section-inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.cb-docs-section-icon {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(248, 250, 252, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cb-docs-section-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: #facc15;
+}
+
+.cb-docs-section-text {
+    font-size: 14px;
+    color: #e5e7eb;
+    line-height: 1.6;
+}
+
+/* Liste e blocchi testo */
+
+.cb-docs-list {
+    margin: 8px 0 0 0;
+    padding-left: 18px;
+    font-size: 14px;
+    color: #e5e7eb;
+}
+
+.cb-docs-list--ordered {
+    list-style-type: decimal;
+}
+
+.cb-docs-list--indent {
+    margin-left: 8px;
+}
+
+.cb-docs-block {
+    font-size: 14px;
+    color: #e5e7eb;
+}
+
+.cb-docs-block-title {
+    font-weight: 600;
+    color: #facc15;
+    margin-bottom: 4px;
+}
+
+.cb-docs-note {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #e5e7eb;
+    background: rgba(148, 163, 184, 0.18);
+    border-radius: 10px;
+    padding: 6px 8px;
+}
+
+/* Box consigli / tip */
+
+.cb-docs-tip {
+    margin-top: 10px;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.cb-docs-tip--danger {
+    background: rgba(239, 68, 68, 0.16);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+}
+
+.cb-docs-tip--gold {
+    background: rgba(250, 204, 21, 0.14);
+    border: 1px solid rgba(250, 204, 21, 0.45);
+}
+
+/* Griglia valori carte */
+
+.cb-docs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.cb-docs-card {
+    border-radius: 14px;
+    padding: 10px 12px;
+    font-size: 13px;
+}
+
+.cb-docs-card-title {
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+
+.cb-docs-card-text {
+    font-size: 13px;
+    color: #e5e7eb;
+}
+
+.cb-docs-card--blue {
+    background: rgba(59, 130, 246, 0.18);
+    border: 1px solid rgba(59, 130, 246, 0.5);
+    color: #bfdbfe;
+}
+
+.cb-docs-card--yellow {
+    background: rgba(250, 204, 21, 0.18);
+    border: 1px solid rgba(250, 204, 21, 0.5);
+    color: #fef3c7;
+}
+
+.cb-docs-card--red {
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #fecaca;
+}
+
+.cb-docs-card--violet {
+    background: rgba(168, 85, 247, 0.18);
+    border: 1px solid rgba(168, 85, 247, 0.5);
+    color: #e9d5ff;
+}
+
+/* Box strategia */
+
+.cb-docs-strategy {
+    margin-top: 18px;
+    background: linear-gradient(to right,
+            rgba(168, 85, 247, 0.25),
+            rgba(236, 72, 153, 0.25));
+    border-radius: 20px;
+    border: 1px solid rgba(168, 85, 247, 0.5);
+    padding: 16px 18px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+}
+
+.cb-docs-strategy-title {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: #e9d5ff;
+}
+
+/* Intro / footer */
+
+.cb-docs-intro {
+    background: rgba(15, 23, 42, 0.9);
+    border-radius: 18px;
+    border: 1px solid rgba(248, 250, 252, 0.12);
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    text-align: center;
+    font-size: 15px;
+}
+
+/* FAQ */
+
+.cb-faq-categories {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.cb-faq-category {
+    margin-bottom: 8px;
+}
+
+.cb-faq-category-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.cb-faq-category-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(248, 250, 252, 0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cb-faq-category-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #facc15;
+}
+
+.cb-faq-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cb-faq-item {
+    background: rgba(15, 23, 42, 0.92);
+    border-radius: 16px;
+    border: 1px solid rgba(248, 250, 252, 0.14);
+    overflow: hidden;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cb-faq-item--open {
+    background: rgba(15, 23, 42, 0.98);
+    border-color: rgba(250, 204, 21, 0.6);
+}
+
+.cb-faq-question {
+    width: 100%;
+    padding: 10px 14px;
+    border: none;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: #f9fafb;
+    cursor: pointer;
+    text-align: left;
+}
+
+.cb-faq-question-text {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.cb-faq-question-icon {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #facc15;
+}
+
+.cb-faq-answer-wrap {
+    overflow: hidden;
+}
+
+.cb-faq-answer {
+    padding: 0 14px 10px 14px;
+    border-top: 1px solid rgba(248, 250, 252, 0.12);
+    font-size: 14px;
+    color: #e5e7eb;
+    line-height: 1.6;
+}
+
+/* Footer supporto */
+
+.cb-docs-support {
+    margin-top: 28px;
+    background: linear-gradient(to right,
+            rgba(168, 85, 247, 0.25),
+            rgba(236, 72, 153, 0.25));
+    border-radius: 20px;
+    border: 1px solid rgba(168, 85, 247, 0.5);
+    padding: 18px;
+    text-align: center;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+}
+
+.cb-docs-support-title {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: #e9d5ff;
+}
+
+.cb-docs-support-text {
+    font-size: 14px;
+    color: #e5e7eb;
+    margin-bottom: 10px;
+}
+
+.cb-docs-support-btn {
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: none;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    background: linear-gradient(to right, #a855f7, #ec4899);
+    color: #fff;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.7);
+    transition: transform 0.15s ease, box-shadow 0.15s ease,
+        opacity 0.15s ease;
+}
+
+.cb-docs-support-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.85);
+}
+
+/* Responsiveness */
+
+@media (max-width: 768px) {
+    .cb-docs-root {
+        padding: 20px 10px;
+    }
+
+    .cb-docs-title {
+        font-size: 22px;
+    }
+
+    .cb-docs-container {
+        max-width: 100%;
+    }
+}
