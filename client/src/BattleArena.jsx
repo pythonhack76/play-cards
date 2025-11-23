@@ -752,6 +752,43 @@ const BattleArena = ({ roomId, role, onExit }) => {
                     </div>
                 </div>
 
+                {/* Bottone pesca carta */}
+                <button
+                    style={{
+                        position: 'absolute',
+                        right: '10%',
+                        bottom: '30%',
+                        padding: '15px 30px',
+                        background: isMyTurn && gameState.deck?.length > 0 ? '#22c55e' : '#666',
+                        border: 'none',
+                        borderRadius: '30px',
+                        fontWeight: 'bold',
+                        fontSize: '16px',
+                        cursor: isMyTurn && gameState.deck?.length > 0 ? 'pointer' : 'not-allowed',
+                        boxShadow: isMyTurn && gameState.deck?.length > 0 ? '0 0 15px #22c55e' : 'none',
+                        transition: 'all 0.2s',
+                        zIndex: 30
+                    }}
+                    onClick={() => {
+                        if (isMyTurn && gameState.deck?.length > 0) {
+                            socket.emit('draw_card', { role });
+                        }
+                    }}
+                    disabled={!isMyTurn || !gameState.deck?.length || gameState.winner}
+                    onMouseEnter={(e) => {
+                        if (isMyTurn && gameState.deck?.length > 0) e.target.style.transform = 'scale(1.05)';
+                    }}
+                    onMouseLeave={(e) => {
+                        e.target.style.transform = 'scale(1)';
+                    }}
+                >
+                    {isMyTurn && gameState.deck?.length > 0
+                        ? `🃏 PESCA CARTA (${gameState.deck.length})`
+                        : gameState.deck?.length === 0
+                            ? '❌ MAZZO VUOTO'
+                            : '⏳ ATTENDI...'}
+                </button>
+
                 {/* Bottone fine turno */}
                 <button
                     style={{

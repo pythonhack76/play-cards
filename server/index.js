@@ -209,6 +209,51 @@ const getSerializableState = (room) => ({
     lastAction: room.lastAction
 });
 
+// Versione che nasconde le carte in mano dell'avversario
+const getStateForPlayer = (room, role) => {
+    const state = {
+        id: room.id,
+        deck: { length: room.deck.length },  // Solo numero di carte, non il contenuto
+        currentTurn: room.currentTurn,
+        winner: room.winner,
+        pot: room.pot,
+        bet: room.bet,
+        timeLeft: room.timeLeft,
+        lastAction: room.lastAction
+    };
+
+    if (role === 'p1') {
+        // P1 vede le sue carte in mano, ma non quelle di P2
+        state.p1 = room.p1;
+        state.p2 = {
+            ...room.p2,
+            hand: room.p2.hand.map(c => ({ id: c.id, faceDown: true }))  // Dorso carta
+        };
+    } else {
+        // P2 vede le sue carte in mano, ma non quelle di P1
+        state.p2 = room.p2;
+        state.p1 = {
+            ...room.p1,
+            hand: room.p1.hand.map(c => ({ id: c.id, faceDown: true }))  // Dorso carta
+        };
+    }
+
+    return state;
+};
+
+// Helper per inviare stato personalizzato a entrambi i giocatori
+const broadcastGameState = (room) => {
+    const p1Socket = io.sockets.sockets.get(room.p1.id);
+    if (p1Socket) {
+        p1Socket.emit('state_update', getStateForPlayer(room, 'p1'));
+    }
+
+    const p2Socket = io.sockets.sockets.get(room.p2.id);
+    if (p2Socket) {
+        p2Socket.emit('state_update', getStateForPlayer(room, 'p2'));
+    }
+};
+
 // --- GESTIONE STANZE ---
 let rooms = {};
 let socketRoomMap = {};
@@ -239,7 +284,7 @@ const switchTurn = (roomId) => {
     if (!room || room.winner) return;
 
     room.currentTurn = room.currentTurn === 'p1' ? 'p2' : 'p1';
-    io.to(roomId).emit('state_update', getSerializableState(room));
+    broadcastGameState(room);
     io.to(roomId).emit('play_sound', 'turn_switch');
     startRoomTimer(roomId);
 };
@@ -435,6 +480,23 @@ io.on('connection', (socket) => {
                 return;
             }
 
+            // 💰 SISTEMA RICARICA AUTOMATICA
+            // Se le fiches sono sotto la puntata minima, ricarica automaticamente
+            if (playerData.chips < 50) {
+                db.run("UPDATE players SET chips = chips + 100 WHERE username = ?",
+                    [username],
+                    (err) => {
+                        if (!err) {
+                            playerData.chips += 100;
+                            socket.emit("chips_reload", {
+                                message: "🎁 Le tue fiches erano esaurite! Ti abbiamo ricaricato +100💰 gratuite!",
+                                newBalance: playerData.chips
+                            });
+                        }
+                    }
+                );
+            }
+
             socket.emit("login_success", playerData);
             getLeaderboard("all", (rows) => io.emit("leaderboard_update", rows));
             broadcastRooms();
@@ -523,7 +585,7 @@ io.on('connection', (socket) => {
                     db.run("INSERT INTO inventory (username, item_type, item_id) VALUES (?, ?, ?)",
                         [username, itemType, itemId], () => {
                             socket.emit('purchase_success', { itemType, itemId });
-                            getPlayer(username, (playerData) => socket.emit('login_success', playerData));
+                            getPlayer(username, (playerData) => socket.emit('player_data_update', playerData));
                         });
                 });
         });
@@ -533,7 +595,7 @@ io.on('connection', (socket) => {
         getDailyBonus(username, (result) => {
             socket.emit('daily_bonus_result', result);
             if (result.canClaim) {
-                getPlayer(username, (playerData) => socket.emit('login_success', playerData));
+                getPlayer(username, (playerData) => socket.emit('player_data_update', playerData));
             }
         });
     });
@@ -574,7 +636,7 @@ io.on('connection', (socket) => {
         socket.emit('room_joined', { roomId, role: 'p1' });
         // Usa un piccolo delay per assicurarsi che il frontend (BattleArena) sia montato e in ascolto
         setTimeout(() => {
-            socket.emit('game_start', getSerializableState(room));
+            socket.emit('game_start', getStateForPlayer(room, 'p1'));
         }, 100);
         broadcastRooms();
     });
@@ -585,28 +647,80 @@ io.on('connection', (socket) => {
 
         if (room && !room.p2.id && room.p1.id !== socket.id) {
             getPlayer(username, (data) => {
+                // 💰 SISTEMA RICARICA AUTOMATICA
                 if (data.chips < room.bet) {
-                    socket.emit('error_msg', "Non hai abbastanza fiches!");
-                    return;
+                    // Ricarica automaticamente 100 fiches
+                    db.run("UPDATE players SET chips = chips + 100 WHERE username = ?",
+                        [username],
+                        (err) => {
+                            if (err) {
+                                socket.emit('error_msg', "Errore durante la ricarica fiches!");
+                                return;
+                            }
+
+                            // Aggiorna il saldo locale
+                            data.chips += 100;
+
+                            // Notifica il giocatore
+                            socket.emit("chips_reload", {
+                                message: "🎁 Ricarica automatica: +100💰! Ora puoi entrare nella stanza.",
+                                newBalance: data.chips
+                            });
+
+                            // Controlla di nuovo se ora ha abbastanza
+                            if (data.chips < room.bet) {
+                                socket.emit('error_msg', "Non hai ancora abbastanza fiches! Puntata: " + room.bet + "💰");
+                                return;
+                            }
+
+                            // Procedi con l'ingresso nella stanza
+                            room.p2.id = socket.id;
+                            room.p2.username = username;
+                            room.p2.premium = isPremium;
+                            room.p2.hand = room.deck.splice(0, 5);
+                            room.currentTurn = 'p1';
+                            room.lastAction = "Sfidante connesso!";
+
+                            socket.join(cleanId);
+                            socketRoomMap[socket.id] = cleanId;
+
+                            socket.emit('room_joined', { roomId: cleanId, role: 'p2' });
+                            setTimeout(() => {
+                                const p1Socket = io.sockets.sockets.get(room.p1.id);
+                                if (p1Socket) p1Socket.emit('game_start', getStateForPlayer(room, 'p1'));
+
+                                const p2Socket = io.sockets.sockets.get(room.p2.id);
+                                if (p2Socket) p2Socket.emit('game_start', getStateForPlayer(room, 'p2'));
+
+                                startRoomTimer(cleanId);
+                            }, 100);
+                            broadcastRooms();
+                        }
+                    );
+                } else {
+                    // Ha abbastanza fiches, procedi normalmente
+                    room.p2.id = socket.id;
+                    room.p2.username = username;
+                    room.p2.premium = isPremium;
+                    room.p2.hand = room.deck.splice(0, 5);
+                    room.currentTurn = 'p1';
+                    room.lastAction = "Sfidante connesso!";
+
+                    socket.join(cleanId);
+                    socketRoomMap[socket.id] = cleanId;
+
+                    socket.emit('room_joined', { roomId: cleanId, role: 'p2' });
+                    setTimeout(() => {
+                        const p1Socket = io.sockets.sockets.get(room.p1.id);
+                        if (p1Socket) p1Socket.emit('game_start', getStateForPlayer(room, 'p1'));
+
+                        const p2Socket = io.sockets.sockets.get(room.p2.id);
+                        if (p2Socket) p2Socket.emit('game_start', getStateForPlayer(room, 'p2'));
+
+                        startRoomTimer(cleanId);
+                    }, 100);
+                    broadcastRooms();
                 }
-
-                room.p2.id = socket.id;
-                room.p2.username = username;
-                room.p2.premium = isPremium;
-                room.p2.hand = room.deck.splice(0, 5);
-                room.currentTurn = 'p1';
-                room.lastAction = "Sfidante connesso!";
-
-                socket.join(cleanId);
-                socketRoomMap[socket.id] = cleanId;
-
-                socket.emit('room_joined', { roomId: cleanId, role: 'p2' });
-                // Piccolo delay per assicurarsi che entrambi i frontend siano pronti
-                setTimeout(() => {
-                    io.to(cleanId).emit('game_start', getSerializableState(room));
-                    startRoomTimer(cleanId);
-                }, 100);
-                broadcastRooms();
             });
         } else {
             socket.emit('error_msg', "Stanza non valida o piena!");
@@ -628,7 +742,7 @@ io.on('connection', (socket) => {
             player.cardsPlayed++;
             room.lastAction = `${player.username} ha giocato ${card.value}${card.suit}`;
 
-            io.to(roomId).emit('state_update', getSerializableState(room));
+            broadcastGameState(room);
             io.to(roomId).emit('play_sound', 'card_place');
         }
     });
@@ -660,7 +774,7 @@ io.on('connection', (socket) => {
                 room.timerInterval = null;
 
                 // PRIMA: Emetti lo stato con il vincitore così l'overlay appare immediatamente
-                io.to(roomId).emit('state_update', getSerializableState(room));
+                broadcastGameState(room);
                 io.to(roomId).emit('play_sound', 'victory');
 
                 // DOPO: Aggiorna database e ricarica dati (con delay per far vedere la vittoria)
@@ -686,8 +800,8 @@ io.on('connection', (socket) => {
                     });
                 }, 2000);  // 2 secondi per vedere la schermata vittoria
             } else {
-                // Solo se NON c'è vincitore, emetti state_update normale
-                io.to(roomId).emit('state_update', getSerializableState(room));
+                // Solo se NON c'è vincitore, emetti state_update personalizzato
+                broadcastGameState(room);
             }
         }
     });
@@ -705,7 +819,7 @@ io.on('connection', (socket) => {
             player.hand.push(card);
             room.lastAction = `${player.username} ha pescato una carta`;
 
-            io.to(roomId).emit('state_update', getSerializableState(room));
+            broadcastGameState(room);
             io.to(roomId).emit('play_sound', 'card_draw');
         }
     });

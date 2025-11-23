@@ -30,9 +30,13 @@ import {
     Check,
     X,
     Plus,
+    BookOpen,
+    HelpCircle,
 } from "lucide-react";
 
 import BattleArena from "./BattleArena";
+import Regolamento from "./Regolamento";
+import FAQ from "./FAQ";
 import { socket } from "./socket";
 import "./CasinoBattleFull.css";
 
@@ -931,6 +935,24 @@ const MainMenu = () => {
                         <h2>Classifica</h2>
                         <p>Scopri i migliori giocatori del casino.</p>
                     </GlassCard>
+
+                    <GlassCard
+                        className="cb-menu-card"
+                        onClick={() => setScreen("regolamento")}
+                    >
+                        <BookOpen className="cb-menu-card__icon green" size={32} />
+                        <h2>📜 Regolamento</h2>
+                        <p>Scopri le regole complete del gioco.</p>
+                    </GlassCard>
+
+                    <GlassCard
+                        className="cb-menu-card"
+                        onClick={() => setScreen("faq")}
+                    >
+                        <HelpCircle className="cb-menu-card__icon orange" size={32} />
+                        <h2>❓ FAQ</h2>
+                        <p>Domande frequenti e risposte utili.</p>
+                    </GlassCard>
                 </div>
             </div>
         </div>
@@ -953,10 +975,18 @@ const CasinoBattleFull = () => {
             setPlayer(playerData);
         };
 
+        const handleChipsReload = ({ message, newBalance }) => {
+            alert(message);
+            // Aggiorna anche il player con il nuovo balance
+            setPlayer(prev => prev ? { ...prev, chips: newBalance } : null);
+        };
+
         socket.on('player_data_update', handlePlayerDataUpdate);
+        socket.on('chips_reload', handleChipsReload);
 
         return () => {
             socket.off('player_data_update', handlePlayerDataUpdate);
+            socket.off('chips_reload', handleChipsReload);
         };
     }, []);
 
@@ -1043,6 +1073,26 @@ const CasinoBattleFull = () => {
                             exit={{ opacity: 0 }}
                         >
                             <GameScreen />
+                        </motion.div>
+                    )}
+                    {screen === "regolamento" && (
+                        <motion.div
+                            key="regolamento"
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -20 }}
+                        >
+                            <Regolamento onBack={() => setScreen("menu")} />
+                        </motion.div>
+                    )}
+                    {screen === "faq" && (
+                        <motion.div
+                            key="faq"
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -20 }}
+                        >
+                            <FAQ onBack={() => setScreen("menu")} />
                         </motion.div>
                     )}
                 </AnimatePresence>
